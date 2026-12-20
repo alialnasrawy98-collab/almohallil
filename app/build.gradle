@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+def runNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
+android {
+    namespace 'com.almohallil.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.almohallil.app"
+        minSdk 29
+        targetSdk 35
+        versionCode runNumber
+        versionName "1.0." + runNumber
+    }
+
+    signingConfigs {
+        fixed {
+            storeFile file('almohallil.keystore')
+            storePassword 'almohallil2026'
+            keyAlias 'almohallil'
+            keyPassword 'almohallil2026'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.fixed
+        }
+        debug {
+            signingConfig signingConfigs.fixed
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        noCompress 'woff2', 'html', 'js', 'css'
+    }
+}
