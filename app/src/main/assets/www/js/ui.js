@@ -390,9 +390,9 @@
     mount(`${top('الإعدادات')}<div class="wrap">
       <div class="card"><h3>🔑 المفاتيح</h3>
         <div class="muted">المفاتيح تبقى في هاتفك فقط، ولا تُرسل إلا إلى Google و Anthropic عند التحليل والإنتاج.</div>
-        <label>مفتاح Gemini (للتحليل والصور والأصوات)</label><input type="password" class="ltr" id="gk" value="${esc(s.geminiKey)}" placeholder="AIza...">
+        <label>مفتاح Gemini (للتحليل والصور والأصوات)</label><div class="row" style="gap:8px"><input type="password" class="ltr" id="gk" value="${esc(s.geminiKey)}" placeholder="AIza..." style="flex:5"><button class="btn alt" data-eye="gk" style="margin:0;flex:1">👁</button></div><div id="gkc" class="muted"></div>
         <div class="muted">احصل عليه مجاناً من: <span style="direction:ltr">aistudio.google.com/apikey</span></div>
-        <label>مفتاح Claude (لكتابة السيناريو وبناء الألعاب)</label><input type="password" class="ltr" id="ck" value="${esc(s.claudeKey)}" placeholder="sk-ant-...">
+        <label>مفتاح Claude (لكتابة السيناريو وبناء الألعاب)</label><div class="row" style="gap:8px"><input type="password" class="ltr" id="ck" value="${esc(s.claudeKey)}" placeholder="sk-ant-..." style="flex:5"><button class="btn alt" data-eye="ck" style="margin:0;flex:1">👁</button></div><div id="ckc" class="muted"></div>
         <div class="muted">من: <span style="direction:ltr">console.anthropic.com</span> (مدفوع حسب الاستخدام)</div>
         <button class="btn" id="savek">حفظ المفاتيح</button><button class="btn alt" id="test">🧪 اختبار المفتاحين</button><div id="tres" class="muted" style="margin-top:8px"></div></div>
       <div class="card"><h3>⚙️ الإنتاج</h3>
@@ -407,9 +407,19 @@
         <label>نموذج بناء الألعاب</label><input type="text" class="ltr" id="m5" value="${esc(s.coderModel)}">
         <button class="btn alt" id="savem">حفظ النماذج</button><button class="btn alt" id="resetm">إرجاع الافتراضي</button></details>
       <div class="muted" style="text-align:center;margin-top:16px">المحلل المشابه · الإصدار ${esc(Bridge.version())}</div></div>`);
-    $('#savek').onclick = () => { AI.saveSettings({ geminiKey: $('#gk').value.trim(), claudeKey: $('#ck').value.trim() }); Bridge.toast('حُفظت المفاتيح ✓'); };
+    const checkKeys = () => {
+      const g = AI.cleanKey($('#gk').value), c = AI.cleanKey($('#ck').value);
+      const gi = AI.checkKey('gemini', g), ci = AI.checkKey('claude', c);
+      $('#gkc').innerHTML = gi; $('#ckc').innerHTML = ci;
+      return { g, c };
+    };
+    ['gk', 'ck'].forEach(id => $('#' + id).addEventListener('input', checkKeys));
+    $$('[data-eye]').forEach(b => b.onclick = () => { const i = $('#' + b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; });
+    checkKeys();
+    $('#savek').onclick = () => { const k = checkKeys(); $('#gk').value = k.g; $('#ck').value = k.c; AI.saveSettings({ geminiKey: k.g, claudeKey: k.c }); Bridge.toast('حُفظت المفاتيح ✓'); };
     $('#test').onclick = async () => {
-      AI.saveSettings({ geminiKey: $('#gk').value.trim(), claudeKey: $('#ck').value.trim() });
+      const k = checkKeys(); $('#gk').value = k.g; $('#ck').value = k.c;
+      AI.saveSettings({ geminiKey: k.g, claudeKey: k.c });
       const out = $('#tres'); out.textContent = 'جارٍ الاختبار...';
       let a = '', b = '';
       try { const r = await AI.gemini([{ text: 'قل: تم' }], { temperature: 0 }); a = '✓ Gemini يعمل (' + r.model + ')'; } catch (e) { a = '✗ Gemini: ' + e.message; }

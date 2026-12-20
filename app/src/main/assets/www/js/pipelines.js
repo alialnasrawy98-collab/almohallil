@@ -49,7 +49,7 @@
     if (src.type === 'file') {
       if (src.geminiUri && src.uploadedAt && Date.now() - src.uploadedAt < 40 * 3600 * 1000) return { file_data: { file_uri: src.geminiUri, mime_type: src.mime } };
       log && log('رفع الملف إلى المحلل...');
-      const key = AI.settings().geminiKey;
+      const key = AI.cleanKey(AI.settings().geminiKey);
       if (!key) throw new Error('أضف مفتاح Gemini من الإعدادات أولاً.');
       const f = await Bridge.geminiUpload(key, src.path || src.token, src.mime || 'video/mp4', (p) => log && log(`رفع الملف ${p}%`, true));
       src.geminiUri = f.uri; src.uploadedAt = Date.now();

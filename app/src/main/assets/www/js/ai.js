@@ -61,9 +61,29 @@
     throw last || new Error('لا يوجد نموذج متاح');
   }
 
+  /** يزيل المسافات والرموز الخفية التي تلتصق بالمفتاح عند النسخ من الهاتف */
+  function cleanKey(k) {
+    return String(k || '').replace(/[\s\u00A0\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF"'«»“”‘’`<>]/g, '');
+  }
+  /** فحص شكل المفتاح قبل إرساله، ويعيد ملاحظة بالعربية */
+  function checkKey(which, k) {
+    if (!k) return '';
+    const tail = '<span style="direction:ltr;display:inline-block">' + k.slice(0, 6) + '…' + k.slice(-4) + '</span> · الطول ' + k.length;
+    if (which === 'gemini') {
+      if (/^sk-ant-/.test(k)) return '⚠️ هذا مفتاح Claude وليس Gemini، ضعه في الخانة الثانية. ' + tail;
+      if (!/^AIza/.test(k)) return '⚠️ مفتاح Gemini يبدأ عادةً بـ AIza. ' + tail;
+      if (k.length !== 39) return '⚠️ مفتاح Gemini طوله عادةً 39 حرفاً، والمنسوخ ' + k.length + '. يبدو أنه نُسخ ناقصاً أو زائداً. ' + tail;
+      return '✓ شكل المفتاح صحيح. ' + tail;
+    }
+    if (/^AIza/.test(k)) return '⚠️ هذا مفتاح Gemini وليس Claude، ضعه في الخانة الأولى. ' + tail;
+    if (!/^sk-ant-/.test(k)) return '⚠️ مفتاح Claude يبدأ بـ sk-ant-api. ' + tail;
+    if (k.length < 90) return '⚠️ مفتاح Claude أطول من 100 حرف عادةً، والمنسوخ ' + k.length + '. يبدو أنه نُسخ ناقصاً. ' + tail;
+    return '✓ شكل المفتاح صحيح. ' + tail;
+  }
+
   function needKey(which) {
     const s = settings();
-    const k = which === 'gemini' ? s.geminiKey : s.claudeKey;
+    const k = cleanKey(which === 'gemini' ? s.geminiKey : s.claudeKey);
     if (!k) throw new AIError(which === 'gemini' ? 'أضف مفتاح Gemini من الإعدادات أولاً.' : 'أضف مفتاح Claude من الإعدادات أولاً.', 0);
     return k;
   }
@@ -202,5 +222,5 @@
     female: ['Kore:حازمة', 'Aoede:منسابة', 'Leda:شابة', 'Zephyr:مشرقة', 'Despina:ناعمة', 'Gacrux:ناضجة', 'Sulafat:دافئة', 'Vindemiatrix:لطيفة', 'Laomedeia:مرحة', 'Achernar:رقيقة', 'Autonoe:مشرقة', 'Callirrhoe:هادئة', 'Erinome:صافية', 'Pulcherrima:جريئة']
   };
 
-  window.AI = { settings, saveSettings, gemini, geminiJSON, claude, claudeJSON, parseJSON, image, tts, VOICES, sleep, list, DEFAULTS };
+  window.AI = { cleanKey, checkKey, settings, saveSettings, gemini, geminiJSON, claude, claudeJSON, parseJSON, image, tts, VOICES, sleep, list, DEFAULTS };
 })();
