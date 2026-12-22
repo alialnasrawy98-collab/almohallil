@@ -17,6 +17,7 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 
 import org.json.JSONObject;
 
@@ -40,7 +41,12 @@ public class MainActivity extends Activity {
         // المتصفح الداخلي قد يحمل تسجيل دخول المستخدم، فلا نفتح التصحيح إلا في نسخة التطوير
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         web = new WebView(this);
-        setContentView(web);
+        // أندرويد 15 يمد الواجهة تحت شريط الساعة، فنترك مساحته
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(getColor(R.color.bg));
+        frame.setFitsSystemWindows(true);
+        frame.addView(web);
+        setContentView(frame);
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);

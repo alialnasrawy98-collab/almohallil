@@ -30,7 +30,7 @@
   function explain(status, body, who) {
     let m = '';
     try { const j = JSON.parse(body); m = (j.error && (j.error.message || j.error.type)) || ''; } catch (e) { m = String(body).slice(0, 200); }
-    if (status === 401 || status === 403) return `مفتاح ${who} غير صحيح أو لا يملك صلاحية. راجع الإعدادات. (${m})`;
+    if (status === 401 || status === 403 || /API key not valid|API_KEY_INVALID/.test(body)) return `مفتاح ${who} غير صحيح أو لا يملك صلاحية. راجع الإعدادات. (${m})`;
     if (status === 429) return `تجاوزت حد الاستخدام في ${who}، انتظر قليلاً ثم أعد المحاولة. (${m})`;
     if (status === 400 && /credit|balance|billing/i.test(m)) return `رصيد ${who} غير كافٍ. (${m})`;
     return `${who}: خطأ ${status} — ${m}`;

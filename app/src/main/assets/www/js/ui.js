@@ -133,7 +133,12 @@
     const stage = (i, label) => { job.current = i; job.label = label; updateJob(); };
     go('job');
     runner(log, stage).then(r => { job.result = r; job.running = false; Bridge.vibrate(200); Bridge.toast('اكتمل: ' + title); updateJob(true); })
-      .catch(e => { job.error = e.message || String(e); job.running = false; log('⚠️ ' + job.error); Bridge.vibrate(400); updateJob(true); });
+      .catch(e => {
+        job.error = e.message || String(e);
+        // خطأ الرفع يصل خاماً من Google
+        if (/API key not valid|API_KEY_INVALID/.test(job.error)) job.error = 'مفتاح Gemini غير صحيح، رفضته Google. انسخ مفتاحاً جديداً كاملاً من aistudio.google.com/apikey والصقه في الإعدادات، ثم اضغط «اختبار المفتاحين».';
+        job.badKey = /^مفتاح .*غير صحيح/.test(job.error);
+        job.running = false; log('⚠️ ' + job.error); Bridge.vibrate(400); updateJob(true); });
   }
   function updateJob(finished) {
     const cur = stack[stack.length - 1];
@@ -235,7 +240,7 @@
       if (r.type === 'video') after = `<button class="btn" data-go="video" data-p='{"id":"${r.id}"}'>مشاهدة الفيديو</button>`;
       if (r.type === 'game') after = `<button class="btn" data-go="game" data-p='{"id":"${r.id}"}'>العب الآن</button>`;
     }
-    if (!job.running && job.error) after = `<button class="btn alt" data-back>رجوع</button>`;
+    if (!job.running && job.error) after = `${job.badKey ? '<button class="btn" data-go="settings">🔑 افتح الإعدادات لتصحيح المفتاح</button>' : ''}<button class="btn alt" data-back>رجوع</button>`;
     mount(`${top(job.title)}<div class="wrap">
       ${job.kind === 'video' ? '<canvas id="pv" class="preview" width="360" height="640"></canvas>' : ''}
       <div class="steps" id="steps"></div>
