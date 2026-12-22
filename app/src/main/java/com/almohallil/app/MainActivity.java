@@ -1,9 +1,15 @@
 package com.almohallil.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
@@ -26,11 +32,13 @@ public class MainActivity extends Activity {
     boolean pageReady = false;
     final List<String> pendingShares = new ArrayList<>();
     String pendingPickCb = null;
+    SocialBrowser social = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        WebView.setWebContentsDebuggingEnabled(true);
+        // المتصفح الداخلي قد يحمل تسجيل دخول المستخدم، فلا نفتح التصحيح إلا في نسخة التطوير
+        WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         web = new WebView(this);
         setContentView(web);
 
@@ -78,6 +86,13 @@ public class MainActivity extends Activity {
 
     /** يستقبل ما يشاركه المستخدم من يوتيوب أو تيك توك أو من الملفات. */
     void handleIntent(Intent intent) {
+        if (intent != null && "training".equals(intent.getStringExtra("screen"))) {
+            intent.removeExtra("screen");
+            String js = "window.App && App.go('training')";
+            if (pageReady) web.evaluateJavascript(js, null);
+            else pendingShares.add(js);
+            return;
+        }
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         try {
             JSONObject o = new JSONObject();
@@ -99,6 +114,24 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             Log.e("Almohallil", "share", e);
         }
+    }
+
+    /** يفتح المتصفح الداخلي لالتقاط فيديو أو صفحة. */
+    void openSocial(String cbId, String url, boolean pageMode) {
+        if (social != null) { bridge.callback(cbId, "{\"error\":\"المتصفح مفتوح مسبقاً\"}"); return; }
+        if (!SocialBrowser.isWeb(url)) { bridge.callback(cbId, "{\"error\":\"الرابط غير صحيح\"}"); return; }
+        try {
+            social = new SocialBrowser(this, bridge, cbId, url, pageMode);
+            social.open();
+        } catch (Exception e) {
+            social = null;
+            bridge.callback(cbId, NativeBridge.err(e));
+        }
+    }
+
+    void askNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4102);
     }
 
     void startPick(String cbId, String mime) {
@@ -135,6 +168,29 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    // يثبت التحديث الجاهز بصمت بعد دقيقة من مغادرة التطبيق، إن لم يكن هناك عمل جارٍ
+    final Handler later = new Handler(Looper.getMainLooper());
+    final Runnable quietUpdate = () -> {
+        if (Updater.ready == null || !Updater.silent(this) || social != null || pendingPickCb != null) return;
+        web.evaluateJavascript("(window.App && App.idle()) ? '1' : '0'", v -> {
+            if (v != null && v.contains("1")) new Thread(() -> {
+                try { Updater.install(this); } catch (Exception e) { Log.w("Almohallil", "update", e); }
+            }).start();
+        });
+    };
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        later.postDelayed(quietUpdate, 60000);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        later.removeCallbacks(quietUpdate);
+    }
+
     void keepScreenOn(boolean on) {
         runOnUiThread(() -> {
             if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -144,6 +200,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (social != null) { social.back(); return; }
         if (!pageReady) { super.onBackPressed(); return; }
         web.evaluateJavascript("(window.App && App.back()) ? '1' : '0'", value -> {
             if (value == null || !value.contains("1")) finish();

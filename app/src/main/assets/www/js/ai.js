@@ -3,6 +3,9 @@
   const DEFAULTS = {
     geminiKey: '',
     claudeKey: '',
+    openrouterKey: '',
+    rivalProviders: 'openai, x-ai, qwen',
+    autoTrain: true,
     analysisModels: 'gemini-3.7-flash, gemini-3.5-flash, gemini-2.5-flash',
     imageModels: 'gemini-3.1-flash-image, gemini-2.5-flash-image',
     ttsModels: 'gemini-3.1-flash-tts-preview, gemini-2.5-flash-preview-tts',
@@ -172,6 +175,33 @@
     throw new Error('تعذرت قراءة نتيجة الذكاء الاصطناعي (JSON غير صالح)');
   }
 
+  /** OpenRouter: مفتاح واحد يصل إلى نماذج شركات كثيرة (GPT و Grok و Qwen وغيرها) */
+  function openrouterKey() {
+    const k = cleanKey(settings().openrouterKey);
+    if (!k) throw new AIError('أضف مفتاح OpenRouter من الإعدادات أولاً.', 0);
+    return k;
+  }
+
+  /** أحدث نموذج يرى الصور من كل شركة، دون النماذج باهظة الثمن */
+  function pickRivals(models, providers) {
+    return providers.map(p => models
+      .filter(m => m.id.startsWith(p + '/') && !m.id.includes(':') && ((m.architecture || {}).input_modalities || []).includes('image') && ((m.architecture || {}).output_modalities || ['text']).join() === 'text'
+        && m.pricing && +m.pricing.prompt >= 0 && +m.pricing.prompt <= 6e-6 && +m.pricing.completion <= 3e-5)
+      .sort((a, b) => b.created - a.created)[0]).filter(Boolean).map(m => m.id);
+  }
+  async function rivalModels() {
+    const r = await Bridge.http({ url: 'https://openrouter.ai/api/v1/models', timeoutMs: 60000 });
+    if (r.status !== 200) throw new AIError(explain(r.status, r.body, 'OpenRouter'), r.status);
+    return pickRivals(JSON.parse(r.body).data || [], list(settings().rivalProviders));
+  }
+  async function openrouterJSON(model, images, prompt) {
+    const content = images.map(d => ({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + d } })).concat({ type: 'text', text: prompt });
+    const j = await postJSON('https://openrouter.ai/api/v1/chat/completions', { authorization: 'Bearer ' + openrouterKey() }, { model, max_tokens: 16000, messages: [{ role: 'user', content }] }, 'OpenRouter', 900000);
+    const c = j.choices && j.choices[0];
+    if (!c) throw new AIError('OpenRouter: ' + ((j.error && j.error.message) || 'رد فارغ'), 0);
+    return parseJSON(c.message.content);
+  }
+
   /** توليد صورة مشهد. تعيد dataURL أو null */
   async function image(prompt, aspect, log) {
     const s = settings();
@@ -222,5 +252,5 @@
     female: ['Kore:حازمة', 'Aoede:منسابة', 'Leda:شابة', 'Zephyr:مشرقة', 'Despina:ناعمة', 'Gacrux:ناضجة', 'Sulafat:دافئة', 'Vindemiatrix:لطيفة', 'Laomedeia:مرحة', 'Achernar:رقيقة', 'Autonoe:مشرقة', 'Callirrhoe:هادئة', 'Erinome:صافية', 'Pulcherrima:جريئة']
   };
 
-  window.AI = { cleanKey, checkKey, settings, saveSettings, gemini, geminiJSON, claude, claudeJSON, parseJSON, image, tts, VOICES, sleep, list, DEFAULTS };
+  window.AI = { cleanKey, checkKey, settings, saveSettings, gemini, geminiJSON, claude, claudeJSON, parseJSON, rivalModels, pickRivals, openrouterJSON, image, tts, VOICES, sleep, list, DEFAULTS };
 })();

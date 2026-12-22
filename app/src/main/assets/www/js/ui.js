@@ -94,6 +94,33 @@
     <div class="card"><h3>دليل إعادة البناء</h3><div class="muted" style="white-space:pre-wrap">${esc(a.blueprint)}</div>${a.to_2d_notes ? `<div class="muted" style="margin-top:8px"><b>التحويل إلى 2D:</b> ${esc(a.to_2d_notes)}</div>` : ''}</div>`;
   }
 
+  function pageAnalysisHTML(a) {
+    const n = a.numbers || {}, id = a.identity || {}, au = a.audience || {}, vs = a.visual_style || {}, c = a.content || {}, po = a.posting || {}, en = a.engagement || {};
+    const val = (v) => v == null || v === '' ? 'غير ظاهر' : esc(v);
+    const bullets = (arr) => (arr || []).map(x => '• ' + esc(x)).join('<br>') || 'لا يوجد';
+    const shares = (arr, k) => (arr || []).map(t => `<div style="margin-bottom:8px"><div class="muted">${esc(t[k])} · ${esc(t.share_pct)}%${t.example ? ' — ' + esc(t.example) : ''}</div><div class="bar"><i style="width:${Math.min(100, +t.share_pct || 0)}%"></i></div></div>`).join('');
+    return `
+    <div class="card"><h3>الملخص</h3><div class="muted">${esc(a.summary)}</div><div class="kv" style="margin-top:10px">
+      <span>المجال</span><span>${val(a.category)}</span><span>المتابعون</span><span>${val(n.followers)}</span><span>المنشورات</span><span>${val(n.posts)}</span><span>الإعجابات</span><span>${val(n.likes)}</span></div></div>
+    <div class="card"><h3>الهوية والجمهور</h3><div class="kv"><span>الوعد</span><span>${val(id.promise)}</span><span>الشخصية</span><span>${val(id.persona)}</span><span>النبرة</span><span>${val(id.tone)}</span><span>اللغة</span><span>${val(id.language)} ${esc(id.dialect || '')}</span><span>الجمهور</span><span>${val(au.who)}</span></div></div>
+    <div class="card"><h3>المظهر</h3><div class="kv"><span>الألوان</span><span>${swatches(vs.palette)}</span><span>التصميم</span><span>${val(vs.design)}</span><span>الاتساق</span><span>${val(vs.consistency)}</span></div></div>
+    <div class="card"><h3>المحتوى</h3>${shares(c.themes, 'name')}<h3 style="margin-top:14px">أنواع المنشورات</h3>${shares(c.formats, 'type')}
+      <div class="kv" style="margin-top:10px"><span>طريقة الكتابة</span><span>${val(c.caption_style)}</span><span>الدعوة للتفاعل</span><span>${val(c.cta)}</span><span>الوسوم</span><span>${esc((c.hashtags || []).join(' '))}</span></div>
+      <div class="muted" style="margin-top:10px"><b>الافتتاحيات:</b><br>${bullets(c.hooks)}</div></div>
+    <div class="card"><h3>النشر والتفاعل</h3><div class="kv"><span>المعدل</span><span>${val(po.frequency)}</span><span>أفضل الأوقات</span><span>${val(po.best_times)}</span><span>التفاعل</span><span>${val(en.level)}</span><span>ما يحركه</span><span>${val(en.what_drives_it)}</span></div></div>
+    <div class="card"><h3>المنشورات (${(a.posts || []).length})</h3><div class="muted">${(a.posts || []).map(p => `<b>${esc(p.type)}</b> ${esc(p.date || '')}<br>${esc(p.text)}<br>${[['👍', p.likes], ['💬', p.comments], ['↗️', p.shares], ['👁', p.views]].filter(x => x[1] != null).map(x => x[0] + ' ' + esc(x[1])).join(' · ')}${p.why_it_works ? '<br>' + esc(p.why_it_works) : ''}`).join('<hr style="border-color:#2e3466">')}</div></div>
+    <div class="card"><h3>نقاط القوة</h3><div class="muted">${bullets(a.strengths)}</div><h3 style="margin-top:12px">نقاط الضعف</h3><div class="muted">${bullets(a.weaknesses)}</div><h3 style="margin-top:12px">الفرص</h3><div class="muted">${bullets(a.opportunities)}</div></div>
+    <div class="card"><h3>أفكار منشورات</h3><div class="muted">${(a.ideas || []).map(i => `• <b>${esc(i.title)}</b> (${esc(i.format)}): ${esc(i.hook)}<br>${esc(i.why)}`).join('<br>')}</div></div>
+    <div class="card"><h3>وصفة بناء صفحة مشابهة</h3><div class="muted" style="white-space:pre-wrap">${esc(a.recipe)}</div></div>
+    ${a.limits ? `<div class="card"><h3>حدود هذا التحليل</h3><div class="muted">${esc(a.limits)}</div></div>` : ''}`;
+  }
+
+  const KINDS = {
+    video: { em: '🎬', name: 'أسلوب فيديو', html: videoAnalysisHTML },
+    game: { em: '🎮', name: 'أسلوب لعبة', html: gameAnalysisHTML },
+    page: { em: '📄', name: 'صفحة', html: pageAnalysisHTML }
+  };
+
   // ---------- تشغيل عمل طويل ----------
   function startJob(kind, title, stages, runner) {
     if (job && job.running) { Bridge.toast('هناك عمل جارٍ، انتظر حتى ينتهي'); go('job'); return; }
@@ -127,15 +154,20 @@
 
   Screens.home = () => {
     const s = AI.settings();
+    const tr = Train.stats();
+    setTimeout(() => { if ($('#upd')) $('#upd').onclick = installUpdate; }, 0);
     const counts = { styles: L.styles().length, games: L.games().length, videos: L.videos().length };
     mount(`
       <div class="hero"><div class="logo">🎞️</div><h2>المحلل المشابه</h2><p>يحلل الفيديوهات والألعاب بدقة، ثم يصنع لك فيديو أو لعبة بنفس الطريقة تماماً وبموضوعك أنت.</p></div>
       ${!keysOk() ? `<div class="banner">قبل البدء أضف مفتاحي Gemini و Claude من <b data-go="settings" style="text-decoration:underline">الإعدادات</b>.</div>` : ''}
       ${job ? `<div class="banner job" data-go="job">${job.running ? '⏳ يعمل الآن: ' : job.error ? '⚠️ توقف: ' : '✅ اكتمل: '}<b>${esc(job.title)}</b> — اضغط للمتابعة</div>` : ''}
+      ${update ? `<div class="banner job" id="upd">⬆️ التحديث ${esc(update.version)} جاهز${update.silent ? '، وسيُثبَّت وحده بعد خروجك من التطبيق' : ''} — اضغط لتثبيته الآن</div>` : ''}
       <div class="branches">
-        <button class="branch" data-go="analyze" data-p='{"kind":"video"}'><div class="ic v">🎬</div><div><b>شعبة تحليل الفيديوهات</b><small>شارك فيديو من يوتيوب أو اختر ملفاً، فيحلل كل شيء: البنية، الإيقاع، النصوص، الألوان، الصوت، والشخصيات.</small></div></button>
+        <button class="branch" data-go="analyze" data-p='{"kind":"video"}'><div class="ic v">🎬</div><div><b>شعبة تحليل الفيديوهات</b><small>الصق رابطاً من فيسبوك أو إنستغرام أو تيك توك أو يوتيوب وغيرها، أو اختر ملفاً، فيحلل كل شيء: البنية، الإيقاع، النصوص، الألوان، الصوت، والشخصيات.</small></div></button>
+        <button class="branch" data-go="analyze" data-p='{"kind":"page"}'><div class="ic s">📄</div><div><b>شعبة تحليل الصفحات</b><small>ضع رابط أي صفحة أو حساب، فيحلل جمهورها ومحتواها ومنشوراتها ونقاط قوتها وضعفها، ويقترح أفكاراً.</small></div></button>
         <button class="branch" data-go="analyze" data-p='{"kind":"game"}'><div class="ic g">🎮</div><div><b>شعبة تحليل الألعاب</b><small>شارك فيديو لعب من يوتيوب، فيستخرج القواعد والتحكم والمراحل والواجهة والمظهر.</small></div></button>
         <button class="branch" data-go="perform"><div class="ic p">⚡</div><div><b>شعبة الأداء</b><small>أنتج فيديو كاملاً أو لعبة من كتاب PDF بنفس طريقة الأصل.</small></div></button>
+        <button class="branch" data-go="training"><div class="ic t">🧠</div><div><b>مركز التدريب</b><small>${tr.rounds ? `نسبة التدريب ${tr.training}% · المستوى ${tr.level}% من أفضل أداة مرتبطة` : 'يتدرب على مقارنة تحليله بأدوات الذكاء الأخرى ويتعلم منها.'}</small></div></button>
       </div>
       <div class="grid4">
         <button class="tile" data-go="styles"><span>📚</span>الأساليب ${counts.styles ? '(' + counts.styles + ')' : ''}</button>
@@ -145,20 +177,28 @@
       </div>`);
   };
 
+  const ANALYZE = {
+    video: { title: 'تحليل فيديو', head: 'الفيديو المراد تحليله', go: '🔍 حلّل الفيديو', ph: 'https://facebook.com/reel/...',
+      help: 'الصق رابط فيديو من فيسبوك أو إنستغرام أو تيك توك أو إكس أو يوتيوب أو غيرها، أو شاركه من التطبيق مباشرة إلى «المحلل المشابه»، أو اختر ملفاً من هاتفك.' },
+    game: { title: 'تحليل لعبة', head: 'فيديو اللعب المراد تحليله', go: '🔍 حلّل اللعبة', ph: 'https://youtube.com/...',
+      help: 'الصق رابط فيديو اللعب من يوتيوب أو أي منصة تواصل، أو اختر تسجيل شاشة من هاتفك.' },
+    page: { title: 'تحليل صفحة', head: 'الصفحة المراد تحليلها', go: '🔍 افتح الصفحة وحلّلها', ph: 'https://instagram.com/...',
+      help: 'الصق رابط صفحة أو حساب من فيسبوك أو إنستغرام أو تيك توك أو إكس أو يوتيوب أو تيليغرام أو أي موقع. ستُفتح أمامك، وعندما تظهر اضغط «حلّل هذه الصفحة».' }
+  };
+
   Screens.analyze = (p) => {
-    const kind = p.kind || 'video';
+    const kind = p.kind || 'video', t = ANALYZE[kind], isPage = kind === 'page';
     let src = p.src || null;
-    const isV = kind === 'video';
-    mount(`${top(isV ? 'تحليل فيديو' : 'تحليل لعبة')}<div class="wrap">
-      <div class="card"><h3>${isV ? 'الفيديو المراد تحليله' : 'فيديو اللعب المراد تحليله'}</h3>
-        <div class="muted">${isV ? 'الصق رابط يوتيوب، أو شارك الفيديو من تطبيق يوتيوب مباشرة إلى «المحلل المشابه»، أو اختر ملف فيديو من هاتفك. لتيك توك وإنستغرام وفيسبوك: احفظ الفيديو في هاتفك ثم اختره هنا.' : 'الصق رابط فيديو اللعب من يوتيوب أو شاركه من تطبيق يوتيوب مباشرة، أو اختر تسجيل شاشة من هاتفك.'}</div>
-        <label>الرابط</label><input type="text" class="ltr" id="url" placeholder="https://youtube.com/..." value="${esc(src && src.url || '')}">
-        <button class="btn alt" id="pick">📁 اختيار ملف فيديو من الهاتف</button>
-        <div id="chosen" class="muted" style="margin-top:8px">${src && src.type === 'file' ? '✓ ' + esc(src.name) : ''}</div>
+    mount(`${top(t.title)}<div class="wrap">
+      <div class="card"><h3>${t.head}</h3>
+        <div class="muted">${t.help}</div>
+        <label>الرابط</label><input type="text" class="ltr" id="url" placeholder="${t.ph}" value="${esc(src && src.url || '')}">
+        ${isPage ? '' : `<button class="btn alt" id="pick">📁 اختيار ملف فيديو من الهاتف</button>
+        <div id="chosen" class="muted" style="margin-top:8px">${src && src.type === 'file' ? '✓ ' + esc(src.name) : ''}</div>`}
       </div>
-      <button class="btn" id="go">${isV ? '🔍 حلّل الفيديو' : '🔍 حلّل اللعبة'}</button>
-      <div class="muted" style="margin-top:12px">التحليل يأخذ من دقيقة إلى بضع دقائق بحسب طول الفيديو. يُحفظ الأسلوب في «الأساليب» لتستخدمه في أي وقت.</div></div>`);
-    $('#pick').onclick = async () => {
+      <button class="btn" id="go">${t.go}</button>
+      <div class="muted" style="margin-top:12px">بعض المنصات تطلب تسجيل الدخول أول مرة. تسجّل في موقع المنصة نفسه داخل متصفح التطبيق، ولا يقرأ التطبيق كلمة مرورك. ما يُلتقط من الصفحة أو الفيديو يُرسل إلى أدوات الذكاء المرتبطة لتحليله.<br>التحليل يأخذ من دقيقة إلى بضع دقائق، ويُحفظ في «الأساليب».</div></div>`);
+    if (!isPage) $('#pick').onclick = async () => {
       const f = await Bridge.pickFile('video/*');
       if (f.cancelled) return;
       src = { type: 'file', token: f.token, path: f.path, name: f.name, mime: f.mime || 'video/mp4', size: f.size };
@@ -169,14 +209,14 @@
       if (u) {
         const l = Pipe.parseLink(u);
         if (!l) return Bridge.toast('الرابط غير صحيح');
-        if (l.type !== 'youtube') return modal(`<h3>هذا الرابط لا يُحلَّل مباشرة</h3><div class="muted">روابط ${esc(l.type)} محمية ولا يستطيع المحلل فتحها. احفظ الفيديو في هاتفك من داخل التطبيق (زر الحفظ أو التنزيل)، ثم اختره هنا بزر «اختيار ملف فيديو».</div><button class="btn" onclick="App.closeModal()">حسناً</button>`);
-        src = l;
+        // عند إعادة التحليل استخدم الفيديو المجلوب سابقاً
+        if (!(src && src.url === l.url && src.path)) src = l;
       }
       if (!src) return Bridge.toast('ضع رابطاً أو اختر ملفاً');
-      if (!keysOk()) return go('settings');
+      if (isPage ? !AI.settings().geminiKey : !keysOk()) return go('settings');
       const s0 = src;
-      startJob('analyze', isV ? 'تحليل فيديو' : 'تحليل لعبة', ['تجهيز المصدر', 'التحليل الدقيق', 'الحفظ'], async (log, stage) => {
-        stage(1); log(s0.type === 'youtube' ? 'المصدر: يوتيوب ' + s0.url : 'المصدر: ملف ' + s0.name);
+      startJob('analyze', t.title, ['تجهيز المصدر', 'التحليل الدقيق', 'الحفظ'], async (log, stage) => {
+        stage(1); log(`المصدر: ${Pipe.platformName(s0.type)} ${s0.type === 'file' ? s0.name : s0.url}`);
         stage(2);
         const style = await Pipe.analyze(kind, s0, log);
         stage(3);
@@ -212,28 +252,65 @@
 
   Screens.styles = () => {
     const list = L.styles();
-    mount(`${top('مكتبة الأساليب')}<div class="wrap">${list.length ? list.map(s => `<button class="item" data-go="style" data-p='{"id":"${s.id}"}'><span class="em">${s.kind === 'video' ? '🎬' : '🎮'}</span><div><b>${esc(s.name)}</b><small>${s.kind === 'video' ? 'أسلوب فيديو' : 'أسلوب لعبة'} · ${fmtDate(s.created)}</small></div></button>`).join('') : '<div class="empty">لا توجد أساليب بعد. ابدأ بتحليل فيديو أو لعبة.</div>'}</div>`);
+    mount(`${top('مكتبة الأساليب')}<div class="wrap">${list.length ? list.map(s => `<button class="item" data-go="style" data-p='{"id":"${s.id}"}'><span class="em">${KINDS[s.kind].em}</span><div><b>${esc(s.name)}</b><small>${KINDS[s.kind].name} · ${fmtDate(s.created)}</small></div></button>`).join('') : '<div class="empty">لا توجد أساليب بعد. ابدأ بتحليل فيديو أو لعبة.</div>'}</div>`);
   };
 
   Screens.style = (p) => {
     const s = L.getStyle(p.id);
     if (!s) return back();
-    const isV = s.kind === 'video';
+    const isV = s.kind === 'video', isPage = s.kind === 'page';
     mount(`${top(s.name)}<div class="wrap">
       <div class="card"><label style="margin-top:0">اسم الأسلوب</label><input type="text" id="nm" value="${esc(s.name)}">
-        <div class="muted" style="margin-top:8px">المصدر: ${s.source.type === 'youtube' ? `<span style="direction:ltr">${esc(s.source.url)}</span>` : esc(s.source.name)}</div></div>
-      <div class="card"><h3>الشخصيات</h3><div id="chars"></div></div>
-      <button class="btn" id="use">${isV ? '⚡ أنتج فيديو بهذه الطريقة' : '⚡ أنتج لعبة بهذه الطريقة'}</button>
+        <div class="muted" style="margin-top:8px">المصدر: ${esc(Pipe.platformName(s.source.type))} ${s.source.type === 'file' ? esc(s.source.name) : `<span style="direction:ltr;word-break:break-all">${esc(s.source.url)}</span>`}</div></div>
+      ${isPage ? '<button class="btn" id="vid">🎬 حلّل فيديو من هذه الصفحة</button>' : `<div class="card"><h3>الشخصيات</h3><div id="chars"></div></div>
+      <button class="btn" id="use">${isV ? '⚡ أنتج فيديو بهذه الطريقة' : '⚡ أنتج لعبة بهذه الطريقة'}</button>`}
+      ${Train.canTrain(s) ? '<button class="btn alt" id="train">🧠 تدرّب على هذه العينة وحسّن تحليلها</button>' : ''}
       <div style="height:12px"></div>
-      ${isV ? videoAnalysisHTML(s.analysis) : gameAnalysisHTML(s.analysis)}
+      ${KINDS[s.kind].html(s.analysis)}
       <details><summary>كل التفاصيل الخام</summary><pre>${esc(JSON.stringify(s.analysis, null, 2))}</pre></details>
       <button class="btn alt" id="re">🔁 أعد التحليل</button>
       <button class="btn red" id="del">حذف الأسلوب</button></div>`);
-    $('#chars').innerHTML = charsEditor(s, s.removed = s.removed || [], () => L.saveStyle(s));
+    if (!isPage) $('#chars').innerHTML = charsEditor(s, s.removed = s.removed || [], () => L.saveStyle(s));
     $('#nm').onchange = () => { s.name = $('#nm').value.trim() || s.name; L.saveStyle(s); };
-    $('#use').onclick = () => go('perform', { tab: s.kind, styleId: s.id });
+    if (isPage) $('#vid').onclick = () => go('analyze', { kind: 'video', src: { type: s.source.type, url: s.source.url }, autostart: true });
+    else $('#use').onclick = () => go('perform', { tab: s.kind, styleId: s.id });
+    if ($('#train')) $('#train').onclick = () => { if (!keysOk()) return go('settings'); Train.run(s); go('training'); };
     $('#re').onclick = () => go('analyze', { kind: s.kind, src: s.source, autostart: true });
     $('#del').onclick = () => modal(`<h3>حذف «${esc(s.name)}»؟</h3><div class="muted">سيُحذف الأسلوب من المكتبة ولا يمكن استرجاعه.</div><div class="row"><button class="btn red" id="y">حذف</button><button class="btn alt" onclick="App.closeModal()">إلغاء</button></div>`) && ($('#y').onclick = () => { L.deleteStyle(s.id); closeModal(); back(); });
+  };
+
+  Screens.training = () => {
+    const st = Train.stats(), d = Train.dailySettings(), set = AI.settings(), T = Train.state;
+    const rs = Train.rounds().slice(-Train.WINDOW).reverse();
+    const lessons = ['avideo', 'apage'].map(k => L.lessons(k).map((l, i) => `<div class="lesson"><div>${esc(l.text)}<small>${k === 'apage' ? 'الصفحات' : 'الفيديو'} · ${esc(l.from)} · ${fmtDate(l.at)}</small></div><button data-dl="${k}:${i}">✕</button></div>`).join('')).join('');
+    mount(`${top('مركز التدريب')}<div class="wrap">
+      <div class="row"><div class="card"><h3>نسبة التدريب</h3><div class="score">${st.training}%</div><div class="bar"><i style="width:${st.training}%"></i></div></div>
+        <div class="card"><h3>المستوى</h3><div class="score">${st.rounds ? st.level + '%' : '—'}</div><div class="bar"><i style="width:${Math.min(100, st.level)}%"></i></div></div></div>
+      <div class="card"><div class="muted">في كل جولة تحلل الأدوات المرتبطة العينة نفسها، ثم يدمج المحلل المشابه أفضل ما فيها مع ما تعلّمه، ثم يقيّم الحكم الجميع دون معرفة أصحابها.<br>
+        <b>نسبة التدريب:</b> كم جولة من آخر ${Train.WINDOW} تعادل فيها أو تفوّق على أفضل أداة.<br><b>المستوى:</b> درجته مقارنةً بأفضل أداة، و100% تعني التعادل وما فوقها تفوّق.<br>
+        القياس على عيناتك وبحكم من الذكاء الاصطناعي نفسه، فهو مؤشر تقريبي وليس ترتيباً عالمياً.</div></div>
+      <button class="btn" id="start" ${T.running ? 'disabled' : ''}>${T.running ? '⏳ يتدرب الآن...' : '🧠 ابدأ جولة تدريب'}</button>
+      <div class="log ${T.logs.length || T.error ? '' : 'hidden'}" style="margin:12px 0">${T.logs.map(m => `<div class="${/✓/.test(m) ? 'ok' : ''}">${esc(m)}</div>`).join('')}${T.error ? `<div class="err">⚠️ ${esc(T.error)}</div>` : ''}</div>
+      <div class="card" style="margin-top:12px"><h3>التدريب والرسالة اليومية</h3>
+        <div class="char"><div><b>جولة تلقائية كل يوم</b><small>جولة واحدة عند فتح التطبيق، وتُحسب كلفتها على مفاتيحك</small></div><button class="toggle ${set.autoTrain ? '' : 'off'}" id="ta"></button></div>
+        <div class="char"><div><b>رسالة يومية بالنسبة والمستوى</b><small>إشعار على هاتفك</small></div><button class="toggle ${d.on ? '' : 'off'}" id="td"></button></div>
+        <label>وقت الرسالة</label><select id="th">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === d.hour ? 'selected' : ''}>${h % 12 || 12} ${h < 12 ? 'صباحاً' : 'مساءً'}</option>`).join('')}</select></div>
+      <div class="card"><h3>الأدوات المرتبطة</h3><div class="muted">Gemini ${set.geminiKey ? '✓' : '✗'} · Claude ${set.claudeKey ? '✓' : '✗'} · OpenRouter (GPT و Grok و Qwen وغيرها) ${set.openrouterKey ? '✓' : '✗'}<br>الصفحات تتنافس عليها كل الأدوات. أما الفيديو بصوته فتتنافس عليه نماذج Gemini.</div><button class="btn alt" data-go="settings">ربط أدوات أخرى</button></div>
+      <div class="card"><h3>آخر الجولات</h3><div class="muted">${rs.map(r => `<b>${esc(r.styleName)}</b> · ${fmtDate(r.at)}<br>المحلل المشابه: ${esc(r.ours)} · ${r.scores.map(x => `<span dir="ltr">${esc(x.name)}</span>: ${esc(x.score)}`).join(' · ')}`).join('<hr style="border-color:#2e3466">') || 'لا جولات بعد.'}</div></div>
+      <div class="card"><h3>ما تعلّمه في التحليل</h3>${lessons || '<div class="muted">لا دروس بعد.</div>'}</div></div>`);
+    $('#start').onclick = () => { if (!keysOk()) return go('settings'); Train.run(); };
+    $('#ta').onclick = () => { AI.saveSettings({ autoTrain: !set.autoTrain }); render(); };
+    $('#td').onclick = () => { Train.publish({ on: !d.on }, !d.on); render(); };
+    $('#th').onchange = () => Train.publish({ hour: +$('#th').value });
+    bindLessonDelete();
+  };
+  function bindLessonDelete() {
+    $$('[data-dl]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.dl.split(':'); L.removeLesson(k, +i); render(); });
+  }
+  Train.state.onChange = () => {
+    const cur = stack[stack.length - 1];
+    if (!cur || cur.name !== 'training') return;
+    const y = window.scrollY; render(); window.scrollTo(0, y);
   };
 
   Screens.perform = (p) => {
@@ -389,11 +466,13 @@
     const lessonList = (kind, arr) => arr.length ? arr.map((l, i) => `<div class="lesson"><div>${esc(l.text)}<small>${esc(l.from)} · ${fmtDate(l.at)}</small></div><button data-dl="${kind}:${i}">✕</button></div>`).join('') : '<div class="muted">لا دروس بعد.</div>';
     mount(`${top('الإعدادات')}<div class="wrap">
       <div class="card"><h3>🔑 المفاتيح</h3>
-        <div class="muted">المفاتيح تبقى في هاتفك فقط، ولا تُرسل إلا إلى Google و Anthropic عند التحليل والإنتاج.</div>
+        <div class="muted">المفاتيح تبقى في هاتفك فقط، ولا تُرسل إلا إلى Google و Anthropic و OpenRouter عند التحليل والإنتاج.</div>
         <label>مفتاح Gemini (للتحليل والصور والأصوات)</label><div class="row" style="gap:8px"><input type="password" class="ltr" id="gk" value="${esc(s.geminiKey)}" placeholder="AIza..." style="flex:5"><button class="btn alt" data-eye="gk" style="margin:0;flex:1">👁</button></div><div id="gkc" class="muted"></div>
         <div class="muted">احصل عليه مجاناً من: <span style="direction:ltr">aistudio.google.com/apikey</span></div>
         <label>مفتاح Claude (لكتابة السيناريو وبناء الألعاب)</label><div class="row" style="gap:8px"><input type="password" class="ltr" id="ck" value="${esc(s.claudeKey)}" placeholder="sk-ant-..." style="flex:5"><button class="btn alt" data-eye="ck" style="margin:0;flex:1">👁</button></div><div id="ckc" class="muted"></div>
         <div class="muted">من: <span style="direction:ltr">console.anthropic.com</span> (مدفوع حسب الاستخدام)</div>
+        <label>مفتاح OpenRouter (اختياري، يربط GPT و Grok و Qwen وغيرها)</label><div class="row" style="gap:8px"><input type="password" class="ltr" id="ok" value="${esc(s.openrouterKey)}" placeholder="sk-or-..." style="flex:5"><button class="btn alt" data-eye="ok" style="margin:0;flex:1">👁</button></div>
+        <div class="muted">من: <span style="direction:ltr">openrouter.ai/keys</span> (مدفوع حسب الاستخدام)</div>
         <button class="btn" id="savek">حفظ المفاتيح</button><button class="btn alt" id="test">🧪 اختبار المفتاحين</button><div id="tres" class="muted" style="margin-top:8px"></div></div>
       <div class="card"><h3>⚙️ الإنتاج</h3>
         <div class="char"><div><b>توليد صور المشاهد بالذكاء الاصطناعي</b><small>إن أطفأته تُرسم خلفيات متحركة بألوان الأصل</small></div><button class="toggle ${s.aiImages ? '' : 'off'}" id="ti"></button></div>
@@ -405,32 +484,37 @@
         <label>نماذج الصوت</label><input type="text" class="ltr" id="m3" value="${esc(s.ttsModels)}">
         <label>نموذج السيناريو</label><input type="text" class="ltr" id="m4" value="${esc(s.writerModel)}">
         <label>نموذج بناء الألعاب</label><input type="text" class="ltr" id="m5" value="${esc(s.coderModel)}">
+        <label>الشركات المنافسة في التدريب عبر OpenRouter</label><input type="text" class="ltr" id="m6" value="${esc(s.rivalProviders)}">
         <button class="btn alt" id="savem">حفظ النماذج</button><button class="btn alt" id="resetm">إرجاع الافتراضي</button></details>
-      <div class="muted" style="text-align:center;margin-top:16px">المحلل المشابه · الإصدار ${esc(Bridge.version())}</div></div>`);
+      <div class="muted" style="text-align:center;margin-top:16px">المحلل المشابه · الإصدار ${esc(Bridge.version())}</div><button class="btn alt" id="chk">⬆️ فحص التحديث</button></div>`);
     const checkKeys = () => {
       const g = AI.cleanKey($('#gk').value), c = AI.cleanKey($('#ck').value);
       const gi = AI.checkKey('gemini', g), ci = AI.checkKey('claude', c);
       $('#gkc').innerHTML = gi; $('#ckc').innerHTML = ci;
       return { g, c };
     };
+    $('#chk').onclick = () => checkUpdate(true);
     ['gk', 'ck'].forEach(id => $('#' + id).addEventListener('input', checkKeys));
     $$('[data-eye]').forEach(b => b.onclick = () => { const i = $('#' + b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; });
     checkKeys();
-    $('#savek').onclick = () => { const k = checkKeys(); $('#gk').value = k.g; $('#ck').value = k.c; AI.saveSettings({ geminiKey: k.g, claudeKey: k.c }); Bridge.toast('حُفظت المفاتيح ✓'); };
+    $('#savek').onclick = () => { const k = checkKeys(); $('#gk').value = k.g; $('#ck').value = k.c; AI.saveSettings({ geminiKey: k.g, claudeKey: k.c, openrouterKey: AI.cleanKey($('#ok').value) }); Bridge.toast('حُفظت المفاتيح ✓'); };
     $('#test').onclick = async () => {
       const k = checkKeys(); $('#gk').value = k.g; $('#ck').value = k.c;
-      AI.saveSettings({ geminiKey: k.g, claudeKey: k.c });
+      AI.saveSettings({ geminiKey: k.g, claudeKey: k.c, openrouterKey: AI.cleanKey($('#ok').value) });
       const out = $('#tres'); out.textContent = 'جارٍ الاختبار...';
-      let a = '', b = '';
+      let a = '', b = '', c = '';
       try { const r = await AI.gemini([{ text: 'قل: تم' }], { temperature: 0 }); a = '✓ Gemini يعمل (' + r.model + ')'; } catch (e) { a = '✗ Gemini: ' + e.message; }
       try { await AI.claude('أجب بكلمة واحدة', 'قل: تم', { maxTokens: 20 }); b = '✓ Claude يعمل'; } catch (e) { b = '✗ Claude: ' + e.message; }
-      out.innerHTML = esc(a) + '<br>' + esc(b);
+      if (AI.settings().openrouterKey) {
+        try { const m = (await AI.rivalModels())[0]; await AI.openrouterJSON(m, [], 'أعد JSON فقط: {"ok":true}'); c = '✓ OpenRouter يعمل (' + m + ')'; } catch (e) { c = '✗ OpenRouter: ' + e.message; }
+      }
+      out.innerHTML = [a, b, c].filter(Boolean).map(esc).join('<br>');
     };
     $('#ti').onclick = (e) => { const v = !AI.settings().aiImages; AI.saveSettings({ aiImages: v }); e.target.classList.toggle('off', !v); };
     $('#tc').onclick = (e) => { const v = !AI.settings().autoCompare; AI.saveSettings({ autoCompare: v }); e.target.classList.toggle('off', !v); };
-    $$('[data-dl]').forEach(b => b.onclick = () => { const [k, i] = b.dataset.dl.split(':'); L.removeLesson(k, +i); render(); });
-    $('#savem').onclick = () => { AI.saveSettings({ analysisModels: $('#m1').value, imageModels: $('#m2').value, ttsModels: $('#m3').value, writerModel: $('#m4').value.trim(), coderModel: $('#m5').value.trim() }); Bridge.toast('حُفظت ✓'); };
-    $('#resetm').onclick = () => { const d = AI.DEFAULTS; AI.saveSettings({ analysisModels: d.analysisModels, imageModels: d.imageModels, ttsModels: d.ttsModels, writerModel: d.writerModel, coderModel: d.coderModel }); render(); };
+    bindLessonDelete();
+    $('#savem').onclick = () => { AI.saveSettings({ analysisModels: $('#m1').value, imageModels: $('#m2').value, ttsModels: $('#m3').value, writerModel: $('#m4').value.trim(), coderModel: $('#m5').value.trim(), rivalProviders: $('#m6').value }); Bridge.toast('حُفظت ✓'); };
+    $('#resetm').onclick = () => { const d = AI.DEFAULTS; AI.saveSettings({ analysisModels: d.analysisModels, imageModels: d.imageModels, ttsModels: d.ttsModels, writerModel: d.writerModel, coderModel: d.coderModel, rivalProviders: d.rivalProviders }); render(); };
   };
 
   // ---------- استقبال المشاركة ----------
@@ -438,9 +522,6 @@
     if (d.type === 'text') {
       const l = Pipe.parseLink(d.text);
       if (!l) return Bridge.toast('لم أجد رابطاً في ما شاركته');
-      if (l.type !== 'youtube') {
-        return modal(`<h3>وصل رابط ${esc(l.type)}</h3><div class="muted">هذه المنصة لا تسمح بتحليل روابطها مباشرة. من داخل ${esc(l.type)} احفظ الفيديو في هاتفك، ثم شارك الفيديو المحفوظ نفسه إلى «المحلل المشابه»، أو اختره من شعبة التحليل.</div><button class="btn" onclick="App.closeModal()">حسناً</button>`);
-      }
       return chooseKind(l);
     }
     if (d.type === 'file') {
@@ -451,12 +532,36 @@
     }
   }
   function chooseKind(src) {
-    modal(`<h3>ماذا أحلل؟</h3><div class="muted" style="margin-bottom:6px">${src.type === 'youtube' ? esc(src.url) : esc(src.name)}</div>
-      <button class="btn" id="kv">🎬 تحليل الفيديو (أسلوبه وطريقته)</button><button class="btn teal" id="kg">🎮 تحليل اللعبة التي في الفيديو</button><button class="btn alt" onclick="App.closeModal()">إلغاء</button>`);
+    modal(`<h3>ماذا أحلل؟</h3><div class="muted" style="margin-bottom:6px">${esc(src.type === 'file' ? src.name : src.url)}</div>
+      <button class="btn" id="kv">🎬 تحليل الفيديو (أسلوبه وطريقته)</button><button class="btn teal" id="kg">🎮 تحليل اللعبة التي في الفيديو</button>${src.type === 'file' || src.type === 'youtube' ? '' : '<button class="btn alt" id="kp">📄 تحليل الصفحة أو الحساب</button>'}<button class="btn alt" onclick="App.closeModal()">إلغاء</button>`);
     $('#kv').onclick = () => { closeModal(); stack.length = 1; go('analyze', { kind: 'video', src, autostart: true }); };
+    if ($('#kp')) $('#kp').onclick = () => { closeModal(); stack.length = 1; go('analyze', { kind: 'page', src, autostart: true }); };
     $('#kg').onclick = () => { closeModal(); stack.length = 1; go('analyze', { kind: 'game', src, autostart: true }); };
   }
 
-  window.App = { back, closeModal, closePlayer, onShared, go };
+  // ---------- التحديث الذاتي ----------
+  let update = null;
+  const idle = () => !(job && job.running) && !Train.state.running;
+  async function checkUpdate(manual) {
+    try {
+      const u = await Bridge.checkUpdate();
+      update = u.ready ? u : null;
+      if (manual && !update) Bridge.toast('عندك أحدث إصدار ✓');
+    } catch (e) { if (manual) Bridge.toast('تعذر فحص التحديث: ' + e.message); return; }
+    if (!update) return;
+    if (stack[stack.length - 1].name === 'home') render();
+    // إن لم يكن الصامت متاحاً بعد، اطلب موافقة أندرويد مباشرة
+    if (manual || (!update.silent && idle() && $('#modal').classList.contains('hidden') && stack.length === 1)) installUpdate();
+  }
+  async function installUpdate() {
+    if (!idle()) return Bridge.toast('سيُثبَّت التحديث بعد انتهاء العمل الجاري');
+    try { await Bridge.installUpdate(); } catch (e) { Bridge.toast(e.message); }
+  }
+
+  window.App = { idle, back, closeModal, closePlayer, onShared, go };
   go('home');
+  Train.publish(null, !Bridge.load('askedNotify', false)); // اطلب إذن الإشعارات مرة واحدة
+  Bridge.save('askedNotify', true);
+  setTimeout(Train.autoStart, 15000);
+  checkUpdate();
 })();

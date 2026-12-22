@@ -9,7 +9,15 @@
     },
     saveStyle(s) { Bridge.save('style_' + s.id, s); return s; },
     getStyle(id) { return Bridge.load('style_' + id); },
-    deleteStyle(id) { Bridge.remove('style_' + id); },
+    deleteStyle(id) {
+      const s = this.getStyle(id);
+      Bridge.remove('style_' + id);
+      if (!s || !s.source || s.source.type === 'file') return;
+      // احذف ما التقطه التطبيق من الهاتف، ما لم يستخدمه أسلوب آخر
+      const files = (x) => [x.source.path, ...(x.source.shots || [])].filter(Boolean);
+      const used = this.styles().flatMap(files);
+      files(s).filter(f => !used.includes(f)).forEach(f => Bridge.deleteFile(f));
+    },
     games() { return Bridge.list('game_').map(k => Bridge.load(k)).filter(Boolean).sort((a, b) => b.created - a.created); },
     saveGame(g) { Bridge.save('game_' + g.id, g); return g; },
     getGame(id) { return Bridge.load('game_' + id); },
@@ -31,22 +39,84 @@
 
   // ---------------- المصادر ----------------
   function parseLink(text) {
-    const m = String(text || '').match(/https?:\/\/[^\s]+/);
+    text = String(text || '').trim();
+    if (/^(?:[\w-]+\.)+[a-z]{2,}(?:\/\S*)?$/i.test(text)) text = 'https://' + text; // رابط بلا https
+    const m = text.match(/https?:\/\/[^\s]+/);
     if (!m) return null;
     const url = m[0].replace(/[)\]}>،,]+$/, '');
-    let id = null;
-    let mm = url.match(/youtu\.be\/([A-Za-z0-9_-]{6,})/) || url.match(/[?&]v=([A-Za-z0-9_-]{6,})/) || url.match(/youtube\.com\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{6,})/);
-    if (mm) id = mm[1];
-    if (id) return { type: 'youtube', url: 'https://www.youtube.com/watch?v=' + id, original: url, isShort: /shorts/.test(url) };
-    if (/tiktok\.com/.test(url)) return { type: 'tiktok', url };
-    if (/instagram\.com/.test(url)) return { type: 'instagram', url };
-    if (/facebook\.com|fb\.watch/.test(url)) return { type: 'facebook', url };
-    return { type: 'link', url };
+    let host;
+    try { host = new URL(url).hostname.toLowerCase(); } catch (e) { return null; }
+    const on = (...d) => d.some(x => host === x || host.endsWith('.' + x));
+    if (on('youtube.com', 'youtu.be')) {
+      const mm = url.match(/youtu\.be\/([A-Za-z0-9_-]{6,})/) || url.match(/[?&]v=([A-Za-z0-9_-]{6,})/) || url.match(/youtube\.com\/(?:shorts|live|embed)\/([A-Za-z0-9_-]{6,})/);
+      if (mm) return { type: 'youtube', url: 'https://www.youtube.com/watch?v=' + mm[1], original: url, isShort: /shorts/.test(url) };
+      return { type: 'youtube_page', url };
+    }
+    const found = PLATFORMS.find(p => on(...p.hosts));
+    return { type: found ? found.type : 'link', url };
+  }
+
+  const PLATFORMS = [
+    { type: 'facebook', name: 'فيسبوك', hosts: ['facebook.com', 'fb.watch', 'fb.com', 'fb.me'] },
+    { type: 'instagram', name: 'إنستغرام', hosts: ['instagram.com'] },
+    { type: 'tiktok', name: 'تيك توك', hosts: ['tiktok.com'] },
+    { type: 'x', name: 'إكس (تويتر)', hosts: ['x.com', 'twitter.com', 't.co'] },
+    { type: 'threads', name: 'ثريدز', hosts: ['threads.net', 'threads.com'] },
+    { type: 'snapchat', name: 'سناب شات', hosts: ['snapchat.com'] },
+    { type: 'telegram', name: 'تيليغرام', hosts: ['t.me', 'telegram.me'] },
+    { type: 'linkedin', name: 'لينكدإن', hosts: ['linkedin.com', 'lnkd.in'] },
+    { type: 'pinterest', name: 'بنترست', hosts: ['pinterest.com', 'pin.it'] },
+    { type: 'reddit', name: 'ريديت', hosts: ['reddit.com', 'redd.it'] }
+  ];
+  function platformName(type) {
+    const p = PLATFORMS.find(x => x.type === type);
+    return p ? p.name : /^youtube/.test(type) ? 'يوتيوب' : type === 'file' ? 'ملف' : 'موقع';
+  }
+
+  /** روابط التواصل: يفتحها المتصفح الداخلي ويجلب الفيديو إلى الهاتف قبل التحليل */
+  async function captureVideo(src, log) {
+    if (src.type === 'youtube' || src.path || src.token) return src;
+    log(`فتح ${platformName(src.type)} لالتقاط الفيديو...`);
+    const r = await Bridge.openSocial(src.url, false);
+    if (r.cancelled) throw new Error('أُلغي التقاط الفيديو');
+    if (r.youtube) {
+      const y = parseLink(r.youtube);
+      if (!y || y.type !== 'youtube') throw new Error('افتح فيديو محدداً من يوتيوب أولاً');
+      return y;
+    }
+    log(`جُلب الفيديو (${(r.size / 1048576).toFixed(1)} م.ب) ✓`);
+    if (!r.audio) log('⚠️ المنصة أعطت الصورة دون الصوت، فلن يشمل التحليل الصوت');
+    return { type: src.type, url: r.page || src.url, path: r.path, token: r.token, name: r.name, mime: r.mime, silent: !r.audio };
+  }
+
+  async function capturePage(src, log) {
+    log(`فتح الصفحة على ${platformName(src.type)}...`);
+    const r = await Bridge.openSocial(src.url, true);
+    if (r.cancelled) throw new Error('أُلغي تحليل الصفحة');
+    if (!r.text && !(r.shots || []).length) throw new Error('لم أستطع قراءة محتوى الصفحة');
+    log(`جمعت ${(r.shots || []).length} لقطات و${(r.text || '').length} حرفاً من الصفحة ✓`);
+    return { type: src.type, url: src.url, name: r.title || src.url, shots: r.shots || [], text: r.text || '', description: r.description || '', links: r.links || [], capturedAt: Date.now() };
+  }
+
+  async function pageEvidence(src) {
+    const images = [];
+    for (const p of src.shots || []) { try { images.push((await Bridge.readBase64(p)).data); } catch (e) {} }
+    return {
+      images,
+      gemini: images.map(d => ({ inline_data: { mime_type: 'image/jpeg', data: d } })),
+      claude: images.map(d => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d } }))
+    };
+  }
+
+  function analysisPrompt(kind, src) {
+    if (kind === 'game') return P.gameAnalysis;
+    if (kind === 'video') return P.videoAnalysis + (src.silent ? '\nThis file has NO audio track although the original has sound. Do not guess anything about audio: use null for audio fields.' : '');
+    return `${P.pageAnalysis}\n\nالمنصة: ${platformName(src.type)}\nالرابط: ${src.url}\nتاريخ الالتقاط: ${new Date(src.capturedAt).toISOString().slice(0, 10)}\nوصف الصفحة: ${src.description || ''}\n\n<page_text>\n${src.text}\n</page_text>\n\nروابط المنشورات:\n${(src.links || []).join('\n')}`;
   }
 
   async function sourcePart(src, log) {
     if (src.type === 'youtube') return { file_data: { file_uri: src.url } };
-    if (src.type === 'file') {
+    if (src.path || src.token) {
       if (src.geminiUri && src.uploadedAt && Date.now() - src.uploadedAt < 40 * 3600 * 1000) return { file_data: { file_uri: src.geminiUri, mime_type: src.mime } };
       log && log('رفع الملف إلى المحلل...');
       const key = AI.cleanKey(AI.settings().geminiKey);
@@ -55,7 +125,7 @@
       src.geminiUri = f.uri; src.uploadedAt = Date.now();
       return { file_data: { file_uri: f.uri, mime_type: f.mimeType || src.mime } };
     }
-    throw new Error('لا يمكن تحليل روابط ' + src.type + ' مباشرة. احفظ الفيديو في هاتفك أولاً ثم شاركه أو اختره كملف.');
+    throw new Error('لم يُجلب فيديو هذا الرابط بعد');
   }
 
   function lessonsText(kind) {
@@ -65,9 +135,11 @@
 
   // ---------------- التحليل ----------------
   async function analyze(kind, src, log) {
+    if (kind === 'page') return analyzePage(src, log);
+    src = await captureVideo(src, log);
     const part = await sourcePart(src, log);
     log(kind === 'video' ? 'المحلل يشاهد الفيديو ويستمع إليه ثانية بثانية...' : 'المحلل يشاهد اللعب ويستخرج القواعد والتحكم...');
-    const prompt = { text: kind === 'video' ? P.videoAnalysis : P.gameAnalysis };
+    const prompt = { text: analysisPrompt(kind, src) + lessonsText('a' + kind) };
     let analysis;
     try {
       analysis = await AI.geminiJSON([part, prompt], { temperature: 0.2, timeoutMs: 1200000, log });
@@ -79,10 +151,20 @@
     const style = Lib.saveStyle({
       id: uid(), kind, created: Date.now(),
       name: analysis.title_guess || analysis.name_guess || (kind === 'video' ? 'أسلوب فيديو' : 'أسلوب لعبة'),
-      source: { type: src.type, url: src.url || null, name: src.name || null, path: src.path || null, mime: src.mime || null, geminiUri: src.geminiUri || null, uploadedAt: src.uploadedAt || null },
+      source: { type: src.type, url: src.url || null, name: src.name || null, path: src.path || null, mime: src.mime || null, geminiUri: src.geminiUri || null, uploadedAt: src.uploadedAt || null, silent: !!src.silent },
       analysis, removed: []
     });
     log('اكتمل التحليل وحُفظ الأسلوب في المكتبة ✓');
+    return style;
+  }
+
+  async function analyzePage(link, log) {
+    const src = await capturePage(link, log);
+    log('المحلل يقرأ الصفحة ومنشوراتها...');
+    const ev = await pageEvidence(src);
+    const analysis = await AI.geminiJSON([...ev.gemini, { text: analysisPrompt('page', src) + lessonsText('apage') }], { temperature: 0.2, timeoutMs: 1200000, log });
+    const style = Lib.saveStyle({ id: uid(), kind: 'page', created: Date.now(), name: analysis.name || src.name, source: src, analysis, removed: [] });
+    log('اكتمل تحليل الصفحة وحُفظ في المكتبة ✓');
     return style;
   }
 
@@ -288,5 +370,5 @@
     }
   }
 
-  window.Pipe = { Lib, parseLink, analyze, produceVideo, compareVideo, produceGame, testGame, withHook, learnFromRating, uid };
+  window.Pipe = { platformName, analysisPrompt, pageEvidence, lessonsText, sourcePart, Lib, parseLink, analyze, produceVideo, compareVideo, produceGame, testGame, withHook, learnFromRating, uid };
 })();

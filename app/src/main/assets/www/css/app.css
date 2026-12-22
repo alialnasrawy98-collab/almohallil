@@ -38,6 +38,8 @@ a { color: var(--teal); }
 .branch small { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .ic.v { background: linear-gradient(135deg, #ff5d7a, #ff9a5d); }
 .ic.g { background: linear-gradient(135deg, #33d6c1, #2f8cff); }
+.ic.s { background: linear-gradient(135deg, #2f8cff, #5b4bff); }
+.ic.t { background: linear-gradient(135deg, #ffc24b, #ff7a3d); }
 .ic.p { background: linear-gradient(135deg, #7c6cff, #c56cff); }
 
 .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 16px; }

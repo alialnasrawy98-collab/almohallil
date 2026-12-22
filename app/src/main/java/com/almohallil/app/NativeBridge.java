@@ -148,6 +148,40 @@ public class NativeBridge {
         act.runOnUiThread(() -> act.startPick(cbId, mime));
     }
 
+    // ---------- التحديث الذاتي ----------
+
+    @JavascriptInterface
+    public void checkUpdate(String cbId) {
+        new Thread(() -> {
+            try { callback(cbId, Updater.check(act).toString()); }
+            catch (Throwable e) { callback(cbId, err(e)); }
+        }).start();
+    }
+
+    @JavascriptInterface
+    public void installUpdate(String cbId) {
+        new Thread(() -> {
+            try { Updater.install(act); callback(cbId, "{\"ok\":true}"); }
+            catch (Throwable e) { callback(cbId, err(e)); }
+        }).start();
+    }
+
+    // ---------- روابط التواصل الاجتماعي ----------
+
+    @JavascriptInterface
+    public void openSocial(String cbId, String url, boolean pageMode) {
+        act.runOnUiThread(() -> act.openSocial(cbId, url, pageMode));
+    }
+
+    /** يعيد جدولة الرسالة اليومية بحسب ما حُفظ في «daily». */
+    @JavascriptInterface
+    public void scheduleDaily(boolean askPermission) {
+        act.runOnUiThread(() -> {
+            if (askPermission) act.askNotifications();
+            DailyReport.schedule(act);
+        });
+    }
+
     // ---------- الشبكة ----------
 
     /** طلب HTTP عام. req = {method,url,headers,body,wantHeaders:[...]} */

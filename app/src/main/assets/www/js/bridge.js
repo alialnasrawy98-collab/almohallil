@@ -51,6 +51,14 @@
         inp.click();
       });
     },
+    /** يفتح المتصفح الداخلي ويلتقط الفيديو (page=false) أو محتوى الصفحة (page=true) */
+    openSocial(url, page) {
+      if (hasNative) return call((id) => N.openSocial(id, url, !!page), []);
+      return Promise.reject(new Error('فتح روابط التواصل يعمل داخل تطبيق الهاتف فقط'));
+    },
+    checkUpdate() { return hasNative ? call((id) => N.checkUpdate(id), []) : Promise.resolve({ ready: false }); },
+    installUpdate() { return call((id) => N.installUpdate(id), []); },
+    scheduleDaily(ask) { if (hasNative) N.scheduleDaily(!!ask); },
     geminiUpload(apiKey, token, mime, onProgress) {
       if (hasNative) return call((id) => N.geminiUpload(id, apiKey, token, mime), [], onProgress);
       return Promise.reject(new Error('رفع الملفات يعمل داخل تطبيق الهاتف فقط'));
